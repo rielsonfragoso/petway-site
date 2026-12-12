@@ -46,6 +46,7 @@
   .erro { color:#b3261e; font-size:.9rem; margin:8px 0; }
   #resultado { display:none; border:2px solid var(--verde); }
   .preco { font-size:2.6rem; font-weight:800; margin:4px 0; }
+  .dinheiro { background:var(--verde-claro); border-radius:10px; padding:8px 12px; margin:4px 0 6px; font-size:1rem; }
   .marcador { width:28px; height:28px; border-radius:50%; color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.4); }
   footer { text-align:center; font-size:.8rem; color:var(--cinza); padding:10px 16px 30px; }
   footer a { color:var(--verde); }
@@ -79,9 +80,12 @@
     </div>
     <div class="linha">
       <div><label for="data">Dia</label><input type="date" id="data"></div>
-      <div><label for="hora">Horário da busca</label><input type="time" id="hora" step="900"></div>
+      <div><label for="hora">Horário da busca</label><input type="time" id="hora" step="900" style="display:none;margin-top:8px">
+        <select id="horaSel"><option value="">Escolha o serviço primeiro</option></select></div>
     </div>
     <p class="dica" id="dicaHorario"></p>
+    <p class="dica" id="dicaTaxiOutro" style="display:none">Precisa de outro horário, domingo ou feriado? O TaxiDog atende só no horário de funcionamento. <button class="mini" id="btnVirarPart" type="button">Pedir como transporte particular</button></p>
+    <p class="dica" id="dicaNoite" style="display:none">🌙 Digite o horário que você precisa. Fora do horário de funcionamento eu confirmo a disponibilidade pelo WhatsApp.</p>
   </section>
 
   <section>
@@ -112,6 +116,9 @@
     <label for="whats">Seu WhatsApp (com DDD)</label><input id="whats" inputmode="tel" placeholder="(21) 99999-9999" autocomplete="tel">
     <label for="origem">Como conheceu a Petway?</label>
     <select id="origem"><option value="">Escolha</option><option>Instagram</option><option>Facebook</option><option>Grupo do Facebook</option><option>TikTok</option><option>YouTube</option><option>Indicação</option><option>Pet shop / banho e tosa</option><option>Google</option><option>Outro</option></select>
+    <label for="pagamento">Como prefere pagar? <small>(o pagamento é feito no atendimento)</small></label>
+    <select id="pagamento"><option value="">Escolha</option><option value="pix">Pix</option><option value="dinheiro">Dinheiro (5% de desconto)</option><option value="debito">Cartão de débito</option><option value="credito">Cartão de crédito</option></select>
+    <div id="blocoTroco" style="display:none"><label for="troco">Precisa de troco? Para quanto? <small>(opcional)</small></label><input id="troco" inputmode="decimal" placeholder="Ex.: R$ 100"></div>
     <label for="obs">Observações (opcional)</label><textarea id="obs" rows="2" placeholder="Ex.: cão idoso, precisa de ajuda para subir no carro"></textarea>
     <label class="lgpd"><input type="checkbox" id="lgpd"> Autorizo a Petway a usar estes dados só para orçar e atender este pedido, e a guardá-los para melhorar o serviço. Não compartilhamos seus dados.</label>
     <div class="erro" id="erro"></div>
@@ -119,6 +126,20 @@
   </section>
 
   <section id="resultado"></section>
+  <section id="outro">
+    <h2>Precisa de outro tipo de transporte?</h2>
+    <p class="dica" style="margin-top:0">Viagem para outra cidade, mudança, levar o pet para outro lugar… Conte o que você precisa que eu te respondo pelo WhatsApp.</p>
+    <button class="mini" id="abrirOutro">Descrever o que eu preciso ▾</button>
+    <div id="formOutro" style="display:none">
+      <label for="o_desc">O que você precisa?</label><textarea id="o_desc" rows="4" placeholder="Ex.: levar minha cachorra de Teresópolis para o Rio no dia 20, ela tem 30 kg e vai na caixa de transporte"></textarea>
+      <div class="linha"><div><label for="o_de">De onde</label><input id="o_de" placeholder="Cidade / bairro"></div><div><label for="o_para">Para onde</label><input id="o_para" placeholder="Cidade / bairro"></div></div>
+      <div class="linha"><div><label for="o_quando">Quando</label><input id="o_quando" placeholder="Data e horário aproximados"></div><div><label for="o_pets">Pets</label><input id="o_pets" placeholder="Quantos, espécie e peso"></div></div>
+      <div class="linha"><div><label for="o_nome">Seu nome</label><input id="o_nome" autocomplete="name"></div><div><label for="o_whats">Seu WhatsApp</label><input id="o_whats" inputmode="tel" autocomplete="tel"></div></div>
+      <label class="lgpd"><input type="checkbox" id="o_lgpd"> Autorizo a Petway a usar estes dados só para responder este pedido.</label>
+      <div class="erro" id="o_erro"></div>
+      <button class="botao verde" id="o_enviar">Enviar pelo WhatsApp</button>
+    </div>
+  </section>
 </main>
 <footer>Petway · Mobilidade Pet Profissional · Teresópolis-RJ · <a id="linkInsta" href="#">@petwaymobilidade</a><br>Mapa © colaboradores do OpenStreetMap</footer>
 
@@ -140,6 +161,28 @@
 
   if (DEMO) $('avisoDemo').style.display = 'block';
   $('linkInsta').href = CFG.INSTAGRAM || '#';
+  $('abrirOutro').onclick = function () { var f = $('formOutro'); f.style.display = f.style.display === 'none' ? 'block' : 'none'; };
+  $('o_enviar').onclick = function () {
+    var o = { descricao: $('o_desc').value.trim(), de: $('o_de').value.trim(), para: $('o_para').value.trim(), quando: $('o_quando').value.trim(),
+              pets: $('o_pets').value.trim(), nome: $('o_nome').value.trim(), whatsapp: $('o_whats').value.replace(/\D/g, ''), consentimento: $('o_lgpd').checked };
+    var erros = [];
+    if (o.descricao.length < 5) erros.push('Descreva o que você precisa.');
+    if (o.nome.length < 2) erros.push('Informe seu nome.');
+    if (o.whatsapp.length < 10) erros.push('Informe seu WhatsApp com DDD.');
+    if (!o.consentimento) erros.push('Marque a autorização.');
+    $('o_erro').innerHTML = erros.map(esc).join('<br>'); if (erros.length) return;
+    var btn = this; btn.disabled = true; btn.textContent = 'Abrindo o WhatsApp…';
+    var texto = ['Olá, Petway! 🐾', 'Preciso de outro tipo de transporte:', '', o.descricao, '',
+      o.de ? '📍 *De:* ' + o.de : '', o.para ? '🏁 *Para:* ' + o.para : '', o.quando ? '📅 *Quando:* ' + o.quando : '',
+      o.pets ? '🐶 *Pets:* ' + o.pets : '', '', 'Meu nome: ' + o.nome].filter(function (l, i, a) { return l !== '' || a[i - 1] !== ''; }).join('\n');
+    var abrir = function (num, msg) {
+      num = String(num || CFG.WHATSAPP || '').replace(/\D/g, '');
+      if (!num) { alert('WhatsApp da Petway ainda não configurado.\n\n' + msg); btn.disabled = false; btn.textContent = 'Enviar pelo WhatsApp'; return; }
+      location.href = 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg);
+    };
+    if (DEMO) return abrir(CFG.WHATSAPP, texto);
+    api({ acao: 'outro', outro: o }).then(function (x) { abrir(x.whatsapp, x.ok ? x.mensagem : texto); }).catch(function () { abrir(CFG.WHATSAPP, texto); });
+  };
   var hoje = new Date(); hoje.setMinutes(hoje.getMinutes() - hoje.getTimezoneOffset());
   $('data').min = hoje.toISOString().slice(0, 10);
 
@@ -183,10 +226,52 @@
     desenharAlvos();
   };
   function atualizarDica() {
-    $('dicaHorario').textContent = st.servico === 'taxi_dog'
-      ? 'TaxiDog: buscas de segunda a sexta, das 8h às 17h, e sábado, das 8h às 12h.'
-      : st.servico === 'particular' ? 'Transporte particular: todos os dias. Noite e madrugada são horários especiais, sob agendamento.' : '';
+    $('dicaHorario').textContent = st.servico === 'taxi_dog' ? 'TaxiDog: segunda a sexta, das 8h às 17h, e sábado, das 8h às 12h.'
+      : st.servico === 'particular' ? 'Horário de funcionamento: segunda a sexta, das 8h às 17h, e sábado, das 8h às 12h. Outros horários ficam sujeitos a disponibilidade. Domingos e feriados: +20% na tarifa.' : '';
+    carregarHorarios();
   }
+
+  // ---------- horários (agenda única para TaxiDog e particular)
+  var ESPECIAL = '__especial__';
+  function carregarHorarios() {
+    var sel = $('horaSel'), data = $('data').value, antes = sel.value;
+    $('hora').style.display = 'none'; $('dicaNoite').style.display = 'none';
+    if (!data || !st.servico) { sel.innerHTML = '<option value="">' + (st.servico ? 'Escolha o dia primeiro' : 'Escolha o serviço primeiro') + '</option>'; return; }
+    sel.innerHTML = '<option value="">Carregando horários…</option>';
+    var pronto = function (x) {
+      var taxi = st.servico === 'taxi_dog';
+      var opcoes = x.livres.map(function (h) { return [h, h]; });
+      if (taxi) (x.compartilhaveis || []).forEach(function (h) { opcoes.push([h, h + ' · já tenho TaxiDog nesse horário (rota compartilhada, a confirmar)']); });
+      opcoes.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; });
+      var semExpediente = !x.expediente;
+      var html = semExpediente ? '' : (opcoes.length ? '<option value="">Escolha o horário</option>' : '<option value="">Sem horários livres neste dia</option>');
+      html += opcoes.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === antes ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+      if (taxi) {
+        if (semExpediente) html = '<option value="">TaxiDog não atende neste dia</option>';
+      } else {
+        html += '<option value="' + ESPECIAL + '"' + (semExpediente ? ' selected' : '') + '>' + (semExpediente ? (x.feriado ? 'Feriado' : 'Domingo') + ': escolher horário (+20%, sujeito a disponibilidade)' : 'Outro horário (sujeito a disponibilidade)') + '</option>';
+      }
+      sel.innerHTML = html;
+      sel.onchange();
+      $('dicaTaxiOutro').style.display = taxi ? 'block' : 'none';
+    };
+    if (DEMO) {
+      var agora = new Date(), hoje = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      var min = agora.getHours() * 60 + agora.getMinutes() + 60;
+      var grade = horariosDoDia(data, CONFIG_PADRAO).filter(function (h) { var p = h.split(':'); return data > hoje || (data === hoje && p[0] * 60 + +p[1] >= min); });
+      return pronto({ livres: grade, compartilhaveis: [], expediente: expedienteDoDia(data, CONFIG_PADRAO), feriado: ehFeriado(data, CONFIG_PADRAO) });
+    }
+    fetch(CFG.API_URL + '?acao=horarios&data=' + data).then(function (r) { return r.json(); })
+      .then(function (x) { pronto(x.ok ? x : { livres: horariosDoDia(data, CONFIG_PADRAO), expediente: '08:00-17:00' }); })
+      .catch(function () { pronto({ livres: horariosDoDia(data, CONFIG_PADRAO), expediente: expedienteDoDia(data, CONFIG_PADRAO) }); });
+  }
+  $('btnVirarPart').onclick = function () { var d = st.destino_tipo; escolherServico('particular'); if (d) escolherDestinoTipo(d); };
+  $('horaSel').onchange = function () {
+    var esp = this.value === ESPECIAL;
+    $('hora').style.display = esp ? 'block' : 'none';
+    $('dicaNoite').style.display = esp ? 'block' : 'none';
+  };
+  $('data').addEventListener('change', carregarHorarios);
 
   // ---------- mapa
   var mapa = L.map('mapa', { scrollWheelZoom: false }).setView([-22.4188, -42.9692], 13);
@@ -306,6 +391,7 @@
     $('pets').querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { pets[+b.dataset.i].especie = b.dataset.e; desenharPets(); }; });
     $('pets').querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { pets.splice(+b.dataset.rm, 1); desenharPets(); }; });
   }
+  $('pagamento').onchange = function () { $('blocoTroco').style.display = this.value === 'dinheiro' ? 'block' : 'none'; };
   $('addPet').onclick = function () { if (pets.length < 6) { pets.push({ nome: '', especie: 'cao', peso: '' }); desenharPets(); } };
   desenharPets();
 
@@ -314,22 +400,24 @@
     var erros = [];
     if (!st.servico) erros.push('Escolha TaxiDog ou transporte particular.');
     if (!$('data').value) erros.push('Escolha o dia.');
-    if (!$('hora').value) erros.push('Escolha o horário da busca.');
+    var hora = $('horaSel').value === ESPECIAL ? $('hora').value : $('horaSel').value;
+    if (!hora) erros.push('Escolha o horário da busca.');
     if (!st.pontos.busca) erros.push('Escolha o endereço de busca.');
     if (!st.pontos.destino) erros.push('Escolha o destino.');
     pets.forEach(function (p, i) { if (!(parseFloat(String(p.peso).replace(',', '.')) > 0)) erros.push('Informe o peso aproximado do pet ' + (i + 1) + '.'); });
     if ($('nome').value.trim().length < 2) erros.push('Informe seu nome.');
     var w = $('whats').value.replace(/\D/g, '');
     if (w.length < 10 || w.length > 13) erros.push('Informe seu WhatsApp com DDD.');
+    if (!$('pagamento').value) erros.push('Escolha a forma de pagamento.');
     if (!$('lgpd').checked) erros.push('Marque a autorização de uso dos dados.');
     var volta = $('voltaDiferente').checked && st.tipo === 'ida_volta';
     return { erros: erros, pedido: {
-      servico: st.servico, tipo: st.tipo, data_busca_ida: $('data').value, hora_busca_ida: $('hora').value, destino_tipo: st.destino_tipo,
+      servico: st.servico, tipo: st.tipo, data_busca_ida: $('data').value, hora_busca_ida: hora, destino_tipo: st.destino_tipo,
       caes: pets.map(function (p) { return { nome: p.nome.trim(), especie: p.especie, peso_kg: parseFloat(String(p.peso).replace(',', '.')) || 0 }; }),
       enderecos: { busca: st.pontos.busca, destino: st.pontos.destino,
         busca_volta: volta ? st.pontos.busca_volta || null : null, destino_final: volta ? st.pontos.destino_final || null : null },
       contato: { nome: $('nome').value.trim(), whatsapp: w, origem: $('origem').value, consentimento: $('lgpd').checked },
-      obs: $('obs').value.trim()
+      obs: $('obs').value.trim(), pagamento: $('pagamento').value, troco_para: $('pagamento').value === 'dinheiro' ? $('troco').value.trim().replace(/^(\d)/, 'R$ $1') : ''
     } };
   }
 
@@ -356,7 +444,7 @@
       var km = function (a, b) { var A = pts[a], B = pts[b], dy = (B.lat - A.lat) * 111.2, dx = (B.lon - A.lon) * 111.2 * Math.cos(A.lat * Math.PI / 180); return 1.35 * Math.sqrt(dx * dx + dy * dy); };
       var dentro = function (k) { return typeof dentroDo1oDistrito === 'function' ? dentroDo1oDistrito(pts[k].lat, pts[k].lon) : true; };
       var r = cotarPedido(p, CONFIG_PADRAO, km, dentro);
-      r.ok = true; r.id = 'DEMO'; r.km = r.km_cobrado;
+      r.ok = true; r.id = 'DEMO'; r.acrescimo_domingo_feriado_pct = 20; r.km = r.km_cobrado; r.preco_dinheiro = precoDinheiro(r.preco, CONFIG_PADRAO); r.desconto_dinheiro_pct = 5;
       r.pode_enviar = ['aguardando_aceite', 'pendente_disponibilidade', 'orcamento_manual'].indexOf(r.status) >= 0;
       ok(r);
     });
@@ -364,6 +452,7 @@
 
   // ---------- resultado e envio
   function reais(v) { return 'R$ ' + Number(v).toFixed(0); }
+  function brl(v) { return 'R$ ' + Number(v).toFixed(2).replace('.', ','); }
   function mostrarResultado(r, pedido) {
     var box = $('resultado'); box.style.display = 'block';
     if (!r.ok) { box.innerHTML = '<p class="erro">' + esc(r.erro || 'Erro') + '</p>'; return; }
@@ -371,21 +460,32 @@
     var html = '<h2>Seu pedido</h2>';
     if (r.status === 'aguardando_aceite' || r.status === 'pendente_disponibilidade') {
       html += '<div>' + nomeServ + ' · ' + (pedido.tipo === 'so_ida' ? 'só ida' : 'ida e volta') + '</div>' +
-        '<div class="preco">' + reais(r.preco) + '</div><p class="dica">Valor estimado, sujeito a confirmação.' +
+        (pedido.pagamento === 'dinheiro' && r.preco_dinheiro
+          ? '<div class="preco">' + reais(r.preco_dinheiro) + '</div><div class="dinheiro">💵 Em dinheiro, já com ' + (r.desconto_dinheiro_pct || 5) + '% de desconto (valor cheio ' + reais(r.preco) + ')</div>'
+          : '<div class="preco">' + reais(r.preco) + '</div>' +
+            (r.preco_dinheiro ? '<div class="dinheiro">💵 ' + reais(r.preco_dinheiro) + ' se pagar em dinheiro (' + (r.desconto_dinheiro_pct || 5) + '% de desconto)</div>' : '')) +
+        '<p class="dica">Valor estimado, sujeito a confirmação.' +
         (r.km ? ' Trajeto de ~' + String(r.km).replace('.', ',') + ' km.' : '') + '</p>' +
-        (r.status === 'pendente_disponibilidade' ? '<p>⏰ Horário especial: eu confirmo a disponibilidade pelo WhatsApp.</p>' : '') +
-        (r.motivo ? '<p class="dica">' + esc(r.motivo) + '</p>' : '');
+        (r.domingo_feriado ? '<p>📅 Domingo/feriado: +' + (r.acrescimo_domingo_feriado_pct || 20) + '% na tarifa (já incluído).</p>' : '') +
+        (r.especial ? '<p>🌙 Fora do horário de funcionamento: eu confirmo a disponibilidade pelo WhatsApp.</p>' : '') +
+        (r.compartilhada ? '<p>🐾 Já tenho um TaxiDog nesse horário. Vou ver se dá para combinar as rotas e te confirmo.</p>' : '');
     } else if (r.status === 'orcamento_manual') {
       html += '<p>📝 ' + esc(r.motivo || 'Esse trajeto precisa de um orçamento à parte.') + '</p><p>Envie o pedido que eu te passo o valor pelo WhatsApp.</p>';
     } else if (r.status === 'fora_do_horario_taxi_dog') {
-      html += '<p>⏰ ' + esc(r.motivo) + '</p><p>Escolha outro dia ou horário e toque em "Ver o valor" de novo.</p>';
+      html += '<p>⏰ O TaxiDog atende só no horário de funcionamento (segunda a sexta, 8h às 17h; sábado, 8h às 12h).</p><button class="botao" id="btnParticular">Pedir como transporte particular</button>';
+    } else if (r.status === 'horario_indisponivel') {
+      html += '<p>⏰ Esse horário acabou de ser ocupado. Escolha outro horário da lista e toque em "Ver o valor" de novo.</p>';
+      carregarHorarios();
     } else if (r.status === 'exige_tutor') {
       html += '<p>' + esc(r.motivo) + '</p><button class="botao" id="btnParticular">Mudar para transporte particular (você vai junto)</button>';
     }
     if (r.pode_enviar) html += '<p></p><button class="botao verde" id="btnEnviar">Enviar pedido pelo WhatsApp</button><p class="dica">Você confirma tudo comigo pelo WhatsApp antes do atendimento.</p>';
     box.innerHTML = html;
     box.scrollIntoView({ behavior: 'smooth' });
-    if ($('btnParticular')) $('btnParticular').onclick = function () { escolherServico('particular'); escolherDestinoTipo(pedido.destino_tipo === 'clinica' || pedido.destino_tipo === 'outro' ? pedido.destino_tipo : 'clinica'); $('btnPreco').click(); };
+    if ($('btnParticular')) $('btnParticular').onclick = function () {
+      escolherServico('particular'); escolherDestinoTipo(pedido.destino_tipo);
+      $('resultado').style.display = 'none'; $('horaSel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
     if ($('btnEnviar')) $('btnEnviar').onclick = function () { enviar(r, pedido, this); };
   }
 
@@ -403,18 +503,25 @@
     }).catch(function () { abrir(CFG.WHATSAPP, mensagemLocal(r, pedido)); });
   }
   function mensagemLocal(r, p) {
-    var d = p.data_busca_ida.split('-');
-    return 'Olá, Petway! Quero fazer este pedido' + (r.id && r.id !== 'DEMO' ? ' (' + r.id + ')' : '') + ':\n' +
-      '• ' + ((r.servico_cotado || p.servico) === 'particular' ? 'Transporte particular' : 'TaxiDog') + ', ' + (p.tipo === 'so_ida' ? 'só ida' : 'ida e volta') + '\n' +
-      '• ' + d[2] + '/' + d[1] + ' às ' + p.hora_busca_ida + '\n• Busca: ' + p.enderecos.busca.nome + '\n• Destino: ' + p.enderecos.destino.nome + '\n' +
-      '• Pet(s): ' + p.caes.map(function (c) { return (c.nome || 'pet') + ' (' + c.peso_kg + ' kg)'; }).join(', ') + '\n' +
-      '• ' + (r.preco ? 'Valor estimado: R$ ' + r.preco + ' (sujeito a confirmação)' : 'Valor: a confirmar') + '\nNome: ' + p.contato.nome;
+    var d = p.data_busca_ida.split('-'), dias = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+    var dia = dias[new Date(p.data_busca_ida + 'T12:00:00').getDay()];
+    var pag = { pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Cartão de débito', credito: 'Cartão de crédito' }[p.pagamento] || '';
+    var valor = !r.preco ? '💰 *Valor:* a confirmar'
+      : p.pagamento === 'dinheiro' && r.preco_dinheiro ? '💰 *Valor:* ' + reais(r.preco_dinheiro) + ' (em dinheiro, já com 5% de desconto)'
+      : '💰 *Valor:* ' + reais(r.preco) + (r.preco_dinheiro ? '\n💵 Em dinheiro: ' + reais(r.preco_dinheiro) : '');
+    return ['Olá, Petway! 🐾', 'Quero fazer um pedido:', '',
+      ((r.servico_cotado || p.servico) === 'particular' ? '🚗 *Transporte particular*' : '🚕 *TaxiDog*') + ' · ' + (p.tipo === 'so_ida' ? 'só ida' : 'ida e volta'),
+      '📅 ' + dia + ', ' + d[2] + '/' + d[1] + ' às ' + p.hora_busca_ida, '',
+      '📍 *Busca:* ' + p.enderecos.busca.nome, '🏁 *Destino:* ' + p.enderecos.destino.nome, '',
+      '🐶 *Pet:* ' + p.caes.map(function (c) { return (c.nome || 'pet') + ' (' + c.peso_kg + ' kg)'; }).join(', '), '',
+      valor, pag ? '💳 *Pagamento:* ' + pag + (p.troco_para ? ' (troco para ' + p.troco_para + ')' : '') : '', '',
+      '_Valor estimado, sujeito a confirmação._', '', 'Meu nome: ' + p.contato.nome].join('\n').replace(/\n\n\n+/g, '\n\n');
   }
 
   // ---------- repetir último pedido (fica só neste celular)
   function guardarUltimo(p) {
     try { localStorage.setItem('petway_ultimo', JSON.stringify({ servico: p.servico, tipo: p.tipo, destino_tipo: p.destino_tipo, enderecos: p.enderecos,
-      caes: p.caes, nome: p.contato.nome, whatsapp: p.contato.whatsapp, origem: p.contato.origem, hora: p.hora_busca_ida, volta: !!(p.enderecos.busca_volta || p.enderecos.destino_final) })); } catch (e) {}
+      caes: p.caes, nome: p.contato.nome, whatsapp: p.contato.whatsapp, origem: p.contato.origem, pagamento: p.pagamento, hora: p.hora_busca_ida, volta: !!(p.enderecos.busca_volta || p.enderecos.destino_final) })); } catch (e) {}
   }
   var ult = null;
   try { ult = JSON.parse(localStorage.getItem('petway_ultimo') || 'null'); } catch (e) {}
@@ -426,7 +533,7 @@
     Object.keys(ult.enderecos).forEach(function (k) { var pt = ult.enderecos[k]; if (pt) { $('e_' + k).value = pt.nome; colocarPonto(k, pt, false); } });
     enquadrar();
     pets = ult.caes.map(function (c) { return { nome: c.nome, especie: c.especie || 'cao', peso: String(c.peso_kg) }; }); desenharPets();
-    $('nome').value = ult.nome || ''; $('whats').value = ult.whatsapp || ''; $('origem').value = ult.origem || ''; $('hora').value = ult.hora || '';
+    $('nome').value = ult.nome || ''; $('whats').value = ult.whatsapp || ''; $('origem').value = ult.origem || ''; $('hora').value = ult.hora || ''; $('pagamento').value = ult.pagamento || ''; $('pagamento').onchange();
     $('repetir').innerHTML = '✅ Pedido anterior carregado. Escolha o dia e confira o horário.';
     $('data').focus();
   };

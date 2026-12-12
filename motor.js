@@ -11,9 +11,13 @@
  *  - Franquia: 6 km (só ida) / 12 km (ida e volta); R$ 2,50 por km a mais.
  *  - TaxiDog (pet sozinho, só banho e tosa ou hospedagem): R$ 50 / R$ 30,
  *    + R$ 5 por pet extra e + R$ 5 por cão acima de 21 kg.
- *    Buscas seg a sex 08:00-17:00 e sáb 08:00-12:00.
- *  - Particular (tutor junto): faixas dia/noite/madrugada, + R$ 5 por cão grande.
- *  - Preço final: múltiplo de R$ 5 mais próximo (meio termo sobe).
+ *  - Particular (tutor junto): tabela por faixa do horário da busca: dia (06-18h) 35/70,
+ *    noite (18-22h) 45/90, madrugada (22-06h) 70/140 (só ida / ida e volta); + R$ 5 por cão grande.
+ *  - Horário de funcionamento (os dois serviços): seg a sex 08:00-17:00, sáb 08:00-12:00, de 30 em 30 min.
+ *    Fora dele: só transporte particular (mesma tabela), sujeito a disponibilidade. TaxiDog não.
+ *  - Domingo e feriado: +20% só na tarifa base (km excedente sempre R$ 2,50).
+ *  - Dinheiro: 5% de desconto sobre o preço final, arredondado para baixo.
+ *  - Preço final: inteiro mais próximo (meio termo sobe). Dinheiro: 5% de desconto, arredondado para baixo.
  *  - Fora do 1º distrito: orçamento manual.
  */
 
@@ -42,9 +46,15 @@ var CONFIG_PADRAO = {
   'faixa.noturno.ida_volta': 90,
   'faixa.madrugada.so_ida': 70,
   'faixa.madrugada.ida_volta': 140,
-  'arredondamento.multiplo': 5,
+  'arredondamento.multiplo': 1,
   'disponibilidade.inicio': '08:00',
-  'disponibilidade.fim': '18:00'
+  'disponibilidade.fim': '18:00',
+  'pagamento.desconto_dinheiro_pct': 5,
+  'atendimento.horario_seg_sex': '08:00-17:00',
+  'atendimento.horario_sab': '08:00-12:00',
+  'atendimento.intervalo_min': 30,
+  'domingo_feriado.acrescimo_pct': 20,
+  'feriados': '2026-12-25,2027-01-01,2027-02-09,2027-03-26,2027-04-21,2027-04-23,2027-05-01,2027-07-06,2027-09-07,2027-10-12,2027-10-15,2027-11-02,2027-11-15,2027-11-20,2027-12-25'
 };
 
 var DIAS_ = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'];
@@ -65,6 +75,50 @@ function faixaDoHorario_(hhmm, cfg) {
   if (minutos_(cfg['faixa.diurno.inicio']) <= t && t < minutos_(cfg['faixa.diurno.fim'])) return 'diurno';
   if (minutos_(cfg['faixa.noturno.inicio']) <= t && t < minutos_(cfg['faixa.noturno.fim'])) return 'noturno';
   return 'madrugada';
+}
+
+/** Valor no dinheiro: 5% de desconto sobre o preço final, arredondado para baixo (inteiro). */
+function precoDinheiro(preco, cfg) {
+  if (preco == null || preco === '') return null;
+  var pct = num_((cfg || CONFIG_PADRAO)['pagamento.desconto_dinheiro_pct']) || 0;
+  return Math.floor(num_(preco) * (100 - pct) / 100 + 1e-9);
+}
+
+function ehFeriado(dataISO, cfg) {
+  return String((cfg || CONFIG_PADRAO)['feriados'] || '').split(',').map(function (s) { return s.trim(); }).indexOf(dataISO) >= 0;
+}
+
+/** Expediente do dia: 'HH:MM-HH:MM' ou '' (domingo e feriado não têm expediente). */
+function expedienteDoDia(dataISO, cfg) {
+  cfg = cfg || CONFIG_PADRAO;
+  var dia = diaDaSemana_(dataISO);
+  if (dia === 'dom' || ehFeriado(dataISO, cfg)) return '';
+  return String(dia === 'sab' ? cfg['atendimento.horario_sab'] : cfg['atendimento.horario_seg_sex']);
+}
+
+function ehDomingoOuFeriado(dataISO, cfg) {
+  return diaDaSemana_(dataISO) === 'dom' || ehFeriado(dataISO, cfg);
+}
+
+/** Fora do horário de funcionamento (inclui domingo e feriado): sujeito a disponibilidade. */
+function ehHorarioEspecial(dataISO, hora, cfg) {
+  var exp = expedienteDoDia(dataISO, cfg);
+  if (!exp) return true;
+  var p = exp.split('-'), t = minutos_(hora);
+  return t < minutos_(p[0]) || t > minutos_(p[1]);
+}
+
+/** Horários de busca do expediente de um dia, de 30 em 30 min (ex.: 08:00 ... 17:00). Vazio em domingo e feriado. */
+function horariosDoDia(dataISO, cfg) {
+  cfg = cfg || CONFIG_PADRAO;
+  var passo = num_(cfg['atendimento.intervalo_min']) || 30, lista = [];
+  expedienteDoDia(dataISO, cfg).split(',').forEach(function (faixa) {
+    var p = faixa.trim().split('-'); if (p.length !== 2) return;
+    for (var t = minutos_(p[0]); t <= minutos_(p[1]); t += passo) {
+      lista.push(('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + (t % 60)).slice(-2));
+    }
+  });
+  return lista;
 }
 
 function arredonda_(v, cfg) {
@@ -121,19 +175,15 @@ function cotarPedido(pedido, cfg, rotaKm, dentro1oDistrito) {
       return { status: 'orcamento_manual', preco: null, motivo: 'endereço fora do 1º distrito (sede): orçamento à parte' };
     }
   }
-  if (pedido.servico === 'particular') return cotarParticular_(pedido, cfg, rotaKm, '', 'particular');
-  if (pedido.tutor_vai_junto) return cotarParticular_(pedido, cfg, rotaKm, 'tutor vai junto: cotado como particular', 'particular');
-  if (DESTINOS_TAXIDOG_.indexOf(pedido.destino_tipo) < 0) {
+  var servico = pedido.servico === 'particular' || pedido.tutor_vai_junto ? 'particular' : 'taxi_dog';
+  var motivo = pedido.servico !== 'particular' && pedido.tutor_vai_junto ? 'tutor vai junto: cotado como particular' : '';
+  if (servico === 'taxi_dog' && DESTINOS_TAXIDOG_.indexOf(pedido.destino_tipo) < 0) {
     return { status: 'exige_tutor', servico_cotado: 'taxi_dog', preco: null,
              motivo: 'o pet só vai sozinho para banho e tosa ou hospedagem; para outros destinos, o tutor vai junto (transporte particular)' };
   }
-  var dia = diaDaSemana_(pedido.data_busca_ida);
-  var dias = String(cfg['taxi_dog.dias_semana']).split(',').map(function (s) { return s.trim(); });
-  var h = minutos_(pedido.hora_busca_ida);
-  var fim = dia === 'sab' ? cfg['taxi_dog.sabado_fim'] : cfg['taxi_dog.horario_fim'];
-  if (dias.indexOf(dia) < 0 || h < minutos_(cfg['taxi_dog.horario_inicio']) || h > minutos_(fim)) {
+  if (servico === 'taxi_dog' && ehHorarioEspecial(pedido.data_busca_ida, pedido.hora_busca_ida, cfg)) {
     return { status: 'fora_do_horario_taxi_dog', servico_cotado: 'taxi_dog', preco: null,
-             motivo: 'TaxiDog: buscas de segunda a sexta das 8h às 17h e sábado das 8h às 12h' };
+             motivo: 'o TaxiDog só atende no horário de funcionamento (segunda a sexta, 8h às 17h; sábado, 8h às 12h). Para outros horários, peça como transporte particular.' };
   }
   var ps = pernas_(pedido);
   var km = 0, detalhePernas = [];
@@ -142,34 +192,27 @@ function cotarPedido(pedido, cfg, rotaKm, dentro1oDistrito) {
   var franquia = num_(cfg[tipo === 'so_ida' ? 'particular.franquia_so_ida_km' : 'particular.franquia_ida_volta_km']);
   var exc = Math.max(0, km - franquia);
   var n = (pedido.caes || []).length || 1, g = nGrandes_(pedido, cfg);
-  var taxa = num_(cfg['taxi_dog.' + tipo]);
-  var adicionais = num_(cfg['taxi_dog.adicional_cao_extra']) * (n - 1) + num_(cfg['taxi_dog.adicional_cao_grande']) * g;
-  var bruto = taxa + adicionais + num_(cfg['particular.r_por_km_excedente']) * exc;
-  return { status: 'aguardando_aceite', servico_cotado: 'taxi_dog', tabela: 'taxi_dog', faixa: 'diurno',
+  var taxa, adicionais, faixa = faixaDoHorario_(pedido.hora_busca_ida, cfg);
+  if (servico === 'taxi_dog') {
+    taxa = num_(cfg['taxi_dog.' + tipo]);
+    adicionais = num_(cfg['taxi_dog.adicional_cao_extra']) * (n - 1) + num_(cfg['taxi_dog.adicional_cao_grande']) * g;
+  } else {
+    taxa = num_(cfg['faixa.' + faixa + '.' + tipo]);          // dia 35/70 · noite 45/90 · madrugada 70/140
+    adicionais = num_(cfg['particular.adicional_cao_grande']) * g;
+  }
+  // Domingo e feriado: +20% só na tarifa base (não nos adicionais nem no km).
+  var domFer = ehDomingoOuFeriado(pedido.data_busca_ida, cfg);
+  var acrescimo = domFer ? Math.round(taxa * num_(cfg['domingo_feriado.acrescimo_pct'])) / 100 : 0;
+  var bruto = taxa + acrescimo + adicionais + num_(cfg['particular.r_por_km_excedente']) * exc;
+  var especial = ehHorarioEspecial(pedido.data_busca_ida, pedido.hora_busca_ida, cfg);   // fora do expediente
+  var motivoEsp = [domFer ? 'domingo/feriado: +' + num_(cfg['domingo_feriado.acrescimo_pct']) + '% na tarifa base' : '',
+                   especial ? 'fora do horário de funcionamento: sujeito a disponibilidade' : ''].filter(Boolean).join('; ');
+  return { status: especial ? 'pendente_disponibilidade' : 'aguardando_aceite', servico_cotado: servico, tabela: servico,
+           faixa: faixa, especial: especial, domingo_feriado: domFer, acrescimo: acrescimo,
            preco: arredonda_(bruto, cfg), preco_bruto: Math.round(bruto * 100) / 100, taxa: taxa, adicionais: adicionais,
            grandes: g, n_caes: n, km_cobrado: Math.round(km * 100) / 100, franquia_km: franquia,
-           km_excedente: Math.round(exc * 100) / 100, pernas: detalhePernas, motivo: '' };
+           km_excedente: Math.round(exc * 100) / 100, pernas: detalhePernas,
+           motivo: [motivo, motivoEsp].filter(Boolean).join('; ') };
 }
 
-function cotarParticular_(pedido, cfg, rotaKm, motivo, servico) {
-  var faixa = faixaDoHorario_(pedido.hora_busca_ida, cfg);
-  var ps = pernas_(pedido);
-  var km = 0, detalhePernas = [];
-  ps.forEach(function (p) { var k = rotaKm(p[0], p[1]); km += k; detalhePernas.push({ de: p[0], para: p[1], km: Math.round(k * 100) / 100 }); });
-  var tipo = pedido.tipo === 'so_ida' ? 'so_ida' : 'ida_volta';
-  var franquia = num_(cfg[tipo === 'so_ida' ? 'particular.franquia_so_ida_km' : 'particular.franquia_ida_volta_km']);
-  var exc = Math.max(0, km - franquia);
-  var taxa = num_(cfg['faixa.' + faixa + '.' + tipo]);
-  var g = nGrandes_(pedido, cfg);
-  var adicionais = num_(cfg['particular.adicional_cao_grande']) * g;
-  var bruto = taxa + adicionais + num_(cfg['particular.r_por_km_excedente']) * exc;
-  var h = minutos_(pedido.hora_busca_ida);
-  var ok = minutos_(cfg['disponibilidade.inicio']) <= h && h < minutos_(cfg['disponibilidade.fim']);
-  return { status: ok ? 'aguardando_aceite' : 'pendente_disponibilidade', servico_cotado: servico, tabela: 'particular',
-           faixa: faixa, preco: arredonda_(bruto, cfg), preco_bruto: Math.round(bruto * 100) / 100, taxa: taxa,
-           adicionais: adicionais, grandes: g, n_caes: (pedido.caes || []).length || 1,
-           km_cobrado: Math.round(km * 100) / 100, franquia_km: franquia, km_excedente: Math.round(exc * 100) / 100,
-           pernas: detalhePernas, motivo: motivo || '' };
-}
-
-if (typeof module !== 'undefined') module.exports = { cotarPedido: cotarPedido, CONFIG_PADRAO: CONFIG_PADRAO };
+if (typeof module !== 'undefined') module.exports = { cotarPedido: cotarPedido, CONFIG_PADRAO: CONFIG_PADRAO, precoDinheiro: precoDinheiro, horariosDoDia: horariosDoDia, ehHorarioEspecial: ehHorarioEspecial };
