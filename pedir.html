@@ -118,7 +118,6 @@
     <select id="origem"><option value="">Escolha</option><option>Instagram</option><option>Facebook</option><option>Grupo do Facebook</option><option>TikTok</option><option>YouTube</option><option>Indicação</option><option>Pet shop / banho e tosa</option><option>Google</option><option>Outro</option></select>
     <label for="pagamento">Como prefere pagar? <small>(o pagamento é feito no atendimento)</small></label>
     <select id="pagamento"><option value="">Escolha</option><option value="pix">Pix</option><option value="dinheiro">Dinheiro (5% de desconto)</option><option value="debito">Cartão de débito</option><option value="credito">Cartão de crédito</option></select>
-    <div id="blocoTroco" style="display:none"><label for="troco">Precisa de troco? Para quanto? <small>(opcional)</small></label><input id="troco" inputmode="decimal" placeholder="Ex.: R$ 100"></div>
     <label for="obs">Observações (opcional)</label><textarea id="obs" rows="2" placeholder="Ex.: cão idoso, precisa de ajuda para subir no carro"></textarea>
     <label class="lgpd"><input type="checkbox" id="lgpd"> Autorizo a Petway a usar estes dados só para orçar e atender este pedido, e a guardá-los para melhorar o serviço. Não compartilhamos seus dados.</label>
     <div class="erro" id="erro"></div>
@@ -391,7 +390,6 @@
     $('pets').querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { pets[+b.dataset.i].especie = b.dataset.e; desenharPets(); }; });
     $('pets').querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { pets.splice(+b.dataset.rm, 1); desenharPets(); }; });
   }
-  $('pagamento').onchange = function () { $('blocoTroco').style.display = this.value === 'dinheiro' ? 'block' : 'none'; };
   $('addPet').onclick = function () { if (pets.length < 6) { pets.push({ nome: '', especie: 'cao', peso: '' }); desenharPets(); } };
   desenharPets();
 
@@ -417,7 +415,7 @@
       enderecos: { busca: st.pontos.busca, destino: st.pontos.destino,
         busca_volta: volta ? st.pontos.busca_volta || null : null, destino_final: volta ? st.pontos.destino_final || null : null },
       contato: { nome: $('nome').value.trim(), whatsapp: w, origem: $('origem').value, consentimento: $('lgpd').checked },
-      obs: $('obs').value.trim(), pagamento: $('pagamento').value, troco_para: $('pagamento').value === 'dinheiro' ? $('troco').value.trim().replace(/^(\d)/, 'R$ $1') : ''
+      obs: $('obs').value.trim(), pagamento: $('pagamento').value, troco_para: ''
     } };
   }
 
@@ -479,6 +477,7 @@
     } else if (r.status === 'exige_tutor') {
       html += '<p>' + esc(r.motivo) + '</p><button class="botao" id="btnParticular">Mudar para transporte particular (você vai junto)</button>';
     }
+    if (r.pode_enviar && pedido.pagamento === 'dinheiro') html += '<label for="troco">Precisa de troco? Para quanto? <small>(opcional)</small></label><input id="troco" inputmode="decimal" placeholder="Ex.: R$ 100">';
     if (r.pode_enviar) html += '<p></p><button class="botao verde" id="btnEnviar">Enviar pedido pelo WhatsApp</button><p class="dica">Você confirma tudo comigo pelo WhatsApp antes do atendimento.</p>';
     box.innerHTML = html;
     box.scrollIntoView({ behavior: 'smooth' });
@@ -490,6 +489,8 @@
   }
 
   function enviar(r, pedido, btn) {
+    var tr = $('troco') ? $('troco').value.trim() : '';
+    pedido.troco_para = tr ? tr.replace(/^(\d)/, 'R$ $1') : '';
     btn.disabled = true; btn.textContent = 'Abrindo o WhatsApp…';
     guardarUltimo(pedido);
     var abrir = function (numero, msg) {
@@ -498,7 +499,7 @@
       location.href = 'https://wa.me/' + numero + '?text=' + encodeURIComponent(msg);
     };
     if (DEMO) return abrir(CFG.WHATSAPP, mensagemLocal(r, pedido));
-    api({ acao: 'enviar', id: r.id, t: r.t }).then(function (x) {
+    api({ acao: 'enviar', id: r.id, t: r.t, troco_para: pedido.troco_para }).then(function (x) {
       abrir(x.whatsapp || CFG.WHATSAPP, x.ok ? x.mensagem : mensagemLocal(r, pedido));
     }).catch(function () { abrir(CFG.WHATSAPP, mensagemLocal(r, pedido)); });
   }
@@ -533,7 +534,7 @@
     Object.keys(ult.enderecos).forEach(function (k) { var pt = ult.enderecos[k]; if (pt) { $('e_' + k).value = pt.nome; colocarPonto(k, pt, false); } });
     enquadrar();
     pets = ult.caes.map(function (c) { return { nome: c.nome, especie: c.especie || 'cao', peso: String(c.peso_kg) }; }); desenharPets();
-    $('nome').value = ult.nome || ''; $('whats').value = ult.whatsapp || ''; $('origem').value = ult.origem || ''; $('hora').value = ult.hora || ''; $('pagamento').value = ult.pagamento || ''; $('pagamento').onchange();
+    $('nome').value = ult.nome || ''; $('whats').value = ult.whatsapp || ''; $('origem').value = ult.origem || ''; $('hora').value = ult.hora || ''; $('pagamento').value = ult.pagamento || '';
     $('repetir').innerHTML = '✅ Pedido anterior carregado. Escolha o dia e confira o horário.';
     $('data').focus();
   };
