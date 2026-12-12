@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Faça seu pedido — Petway Mobilidade Pet | Teresópolis</title>
+<meta name="description" content="Peça o TaxiDog ou o transporte particular do seu pet em Teresópolis e veja o valor na hora.">
+<meta name="theme-color" content="#1f7a1f">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+  :root { --verde:#1f7a1f; --verde-claro:#eef6ee; --escuro:#111; --cinza:#666; --borda:#dfe8d8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--escuro); background:#f6f8f4; }
+  header { background:var(--verde); color:#fff; padding:14px 16px; display:flex; align-items:center; gap:12px; }
+  header img { width:48px; height:48px; border-radius:50%; background:#fff; }
+  header h1 { font-size:1.15rem; margin:0; } header p { margin:2px 0 0; font-size:.85rem; opacity:.9; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  .demo { background:#fff4d6; border:1px solid #f0d58a; border-radius:10px; padding:10px 12px; font-size:.9rem; margin-bottom:12px; }
+  .repetir { background:#fff; border:1px dashed var(--verde); border-radius:10px; padding:10px 12px; margin-bottom:12px; display:none; }
+  section { background:#fff; border:1px solid var(--borda); border-radius:14px; padding:16px; margin-bottom:14px; }
+  h2 { font-size:1.05rem; margin:0 0 12px; color:var(--verde); }
+  .opcoes { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .opcao { border:2px solid var(--borda); border-radius:12px; padding:12px; background:#fff; text-align:left; font:inherit; cursor:pointer; }
+  .opcao strong { display:block; font-size:1rem; } .opcao span { font-size:.82rem; color:var(--cinza); }
+  .opcao.sel { border-color:var(--verde); background:var(--verde-claro); }
+  .pilulas { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 12px; }
+  .pilula { border:1.5px solid var(--borda); border-radius:999px; padding:8px 14px; background:#fff; font:inherit; cursor:pointer; }
+  .pilula.sel { border-color:var(--verde); background:var(--verde); color:#fff; }
+  label { display:block; font-size:.88rem; font-weight:600; margin:10px 0 4px; }
+  input, select, textarea { width:100%; font:inherit; padding:10px 12px; border:1.5px solid #cfd8c8; border-radius:10px; background:#fff; }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--verde); }
+  .linha { display:flex; gap:10px; } .linha > div { flex:1; }
+  .dica { font-size:.82rem; color:var(--cinza); margin:6px 0 0; }
+  .end { position:relative; margin-bottom:12px; }
+  .sug { position:absolute; left:0; right:0; top:100%; z-index:1000; background:#fff; border:1px solid #cfd8c8; border-radius:10px; box-shadow:0 6px 18px rgba(0,0,0,.12); max-height:280px; overflow:auto; display:none; }
+  .sug div { padding:10px 12px; border-bottom:1px solid #f0f0f0; cursor:pointer; font-size:.92rem; }
+  .sug div:hover { background:var(--verde-claro); } .sug small { color:var(--cinza); display:block; }
+  .ok { font-size:.84rem; color:var(--verde); margin-top:4px; }
+  #mapa { height:300px; border-radius:12px; border:1px solid var(--borda); margin-top:8px; }
+  .alvo { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; font-size:.85rem; align-items:center; }
+  .pet { border:1px solid var(--borda); border-radius:10px; padding:10px; margin-bottom:8px; }
+  .pet .linha > div:first-child { flex:2; }
+  .mini { background:none; border:none; color:var(--verde); font:inherit; font-weight:600; cursor:pointer; padding:6px 0; }
+  .botao { display:block; width:100%; padding:14px; border:none; border-radius:12px; background:var(--escuro); color:#fff; font:inherit; font-weight:700; font-size:1.05rem; cursor:pointer; }
+  .botao.verde { background:#25d366; } .botao:disabled { opacity:.6; }
+  .erro { color:#b3261e; font-size:.9rem; margin:8px 0; }
+  #resultado { display:none; border:2px solid var(--verde); }
+  .preco { font-size:2.6rem; font-weight:800; margin:4px 0; }
+  .marcador { width:28px; height:28px; border-radius:50%; color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.4); }
+  footer { text-align:center; font-size:.8rem; color:var(--cinza); padding:10px 16px 30px; }
+  footer a { color:var(--verde); }
+  .lgpd { display:flex; gap:10px; align-items:flex-start; font-weight:400; }
+  .lgpd input { width:auto; margin-top:3px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="logo.webp" alt="Petway">
+  <div><h1>Faça seu pedido</h1><p>Petway Mobilidade Pet · Teresópolis</p></div>
+</header>
+<main>
+  <div class="demo" id="avisoDemo" style="display:none">⚙️ <b>Modo demonstração:</b> o valor é uma aproximação e nada é gravado. O cálculo oficial entra quando o sistema estiver ligado.</div>
+  <div class="repetir" id="repetir">🔁 Quer repetir o último pedido? <button class="mini" id="btnRepetir">Repetir (só muda data e horário)</button></div>
+
+  <section>
+    <h2>1. O que você precisa?</h2>
+    <div class="opcoes">
+      <button class="opcao" data-servico="taxi_dog"><strong>🐾 TaxiDog</strong><span>Seu pet vai sozinho para o banho e tosa ou a hospedagem</span></button>
+      <button class="opcao" data-servico="particular"><strong>🚗 Transporte particular</strong><span>Você vai junto com o seu pet, para qualquer destino</span></button>
+    </div>
+    <div id="blocoDestinoTipo" style="display:none">
+      <label>Para onde?</label>
+      <div class="pilulas" id="destinoTipo"></div>
+    </div>
+    <label>Trajeto</label>
+    <div class="pilulas" id="tipo">
+      <button class="pilula sel" data-v="ida_volta">Ida e volta</button>
+      <button class="pilula" data-v="so_ida">Só ida</button>
+    </div>
+    <div class="linha">
+      <div><label for="data">Dia</label><input type="date" id="data"></div>
+      <div><label for="hora">Horário da busca</label><input type="time" id="hora" step="900"></div>
+    </div>
+    <p class="dica" id="dicaHorario"></p>
+  </section>
+
+  <section>
+    <h2>2. Endereços</h2>
+    <div class="end"><label for="e_busca">Onde eu busco o pet?</label>
+      <input id="e_busca" data-papel="busca" placeholder="Rua e número, bairro" autocomplete="off"><div class="sug"></div><div class="ok"></div></div>
+    <div class="end"><label for="e_destino" id="rotDestino">Para onde ele vai?</label>
+      <input id="e_destino" data-papel="destino" placeholder="Digite o nome do lugar ou o endereço" autocomplete="off"><div class="sug"></div><div class="ok"></div></div>
+    <div id="blocoVolta" style="display:none">
+      <label class="lgpd"><input type="checkbox" id="voltaDiferente"> A volta é por outro caminho (buscar em outro lugar ou entregar em outro endereço)</label>
+      <div id="camposVolta" style="display:none">
+        <div class="end"><label for="e_busca_volta">Na volta, onde eu busco? <small>(vazio = no destino)</small></label>
+          <input id="e_busca_volta" data-papel="busca_volta" placeholder="Opcional" autocomplete="off"><div class="sug"></div><div class="ok"></div></div>
+        <div class="end"><label for="e_destino_final">Na volta, onde eu entrego? <small>(vazio = onde busquei)</small></label>
+          <input id="e_destino_final" data-papel="destino_final" placeholder="Opcional" autocomplete="off"><div class="sug"></div><div class="ok"></div></div>
+      </div>
+    </div>
+    <div id="mapa"></div>
+    <div class="alvo" id="alvo"></div>
+    <p class="dica">Confira os pontos no mapa. Se precisar, arraste o marcador ou toque no mapa para ajustar o ponto selecionado.</p>
+  </section>
+
+  <section>
+    <h2>3. Pets e contato</h2>
+    <div id="pets"></div>
+    <button class="mini" id="addPet">+ Adicionar outro pet</button>
+    <label for="nome">Seu nome</label><input id="nome" autocomplete="name">
+    <label for="whats">Seu WhatsApp (com DDD)</label><input id="whats" inputmode="tel" placeholder="(21) 99999-9999" autocomplete="tel">
+    <label for="origem">Como conheceu a Petway?</label>
+    <select id="origem"><option value="">Escolha</option><option>Instagram</option><option>Facebook</option><option>Grupo do Facebook</option><option>TikTok</option><option>YouTube</option><option>Indicação</option><option>Pet shop / banho e tosa</option><option>Google</option><option>Outro</option></select>
+    <label for="obs">Observações (opcional)</label><textarea id="obs" rows="2" placeholder="Ex.: cão idoso, precisa de ajuda para subir no carro"></textarea>
+    <label class="lgpd"><input type="checkbox" id="lgpd"> Autorizo a Petway a usar estes dados só para orçar e atender este pedido, e a guardá-los para melhorar o serviço. Não compartilhamos seus dados.</label>
+    <div class="erro" id="erro"></div>
+    <button class="botao" id="btnPreco">Ver o valor</button>
+  </section>
+
+  <section id="resultado"></section>
+</main>
+<footer>Petway · Mobilidade Pet Profissional · Teresópolis-RJ · <a id="linkInsta" href="#">@petwaymobilidade</a><br>Mapa © colaboradores do OpenStreetMap</footer>
+
+<script src="config.js"></script>
+<script src="destinos.js"></script>
+<script src="motor.js"></script>
+<script src="poligono.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(function () {
+  var CFG = window.PETWAY || {}, DEMO = !CFG.API_URL;
+  var CORES = { busca:'#1f7a1f', destino:'#d35400', busca_volta:'#2c6fbb', destino_final:'#8e44ad' };
+  var LETRAS = { busca:'B', destino:'D', busca_volta:'V', destino_final:'E' };
+  var NOMES = { busca:'Busca', destino:'Destino', busca_volta:'Busca da volta', destino_final:'Entrega da volta' };
+  var st = { servico:null, destino_tipo:null, tipo:'ida_volta', pontos:{}, ativo:'busca', ultimo:null };
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); };
+  var norm = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); };
+
+  if (DEMO) $('avisoDemo').style.display = 'block';
+  $('linkInsta').href = CFG.INSTAGRAM || '#';
+  var hoje = new Date(); hoje.setMinutes(hoje.getMinutes() - hoje.getTimezoneOffset());
+  $('data').min = hoje.toISOString().slice(0, 10);
+
+  // ---------- passo 1
+  var TIPOS_DESTINO = {
+    taxi_dog: [['banho_tosa', 'Banho e tosa'], ['hospedagem', 'Hospedagem / hotelzinho']],
+    particular: [['clinica', 'Clínica / consulta'], ['banho_tosa', 'Banho e tosa'], ['hospedagem', 'Hospedagem'], ['outro', 'Outro lugar']]
+  };
+  document.querySelectorAll('[data-servico]').forEach(function (b) {
+    b.onclick = function () { escolherServico(b.getAttribute('data-servico')); };
+  });
+  function escolherServico(s) {
+    st.servico = s;
+    document.querySelectorAll('[data-servico]').forEach(function (b) { b.classList.toggle('sel', b.getAttribute('data-servico') === s); });
+    var box = $('destinoTipo'); box.innerHTML = '';
+    TIPOS_DESTINO[s].forEach(function (t) {
+      var b = document.createElement('button'); b.className = 'pilula'; b.textContent = t[1]; b.dataset.v = t[0];
+      b.onclick = function () { escolherDestinoTipo(t[0]); }; box.appendChild(b);
+    });
+    $('blocoDestinoTipo').style.display = 'block';
+    if (!TIPOS_DESTINO[s].some(function (t) { return t[0] === st.destino_tipo; })) st.destino_tipo = TIPOS_DESTINO[s][0][0];
+    escolherDestinoTipo(st.destino_tipo);
+    atualizarDica();
+  }
+  function escolherDestinoTipo(v) {
+    st.destino_tipo = v;
+    document.querySelectorAll('#destinoTipo .pilula').forEach(function (b) { b.classList.toggle('sel', b.dataset.v === v); });
+    $('rotDestino').textContent = v === 'banho_tosa' ? 'Qual banho e tosa?' : v === 'hospedagem' ? 'Qual hospedagem?' : v === 'clinica' ? 'Qual clínica?' : 'Para onde vocês vão?';
+  }
+  document.querySelectorAll('#tipo .pilula').forEach(function (b) {
+    b.onclick = function () {
+      st.tipo = b.dataset.v;
+      document.querySelectorAll('#tipo .pilula').forEach(function (x) { x.classList.toggle('sel', x === b); });
+      $('blocoVolta').style.display = st.tipo === 'ida_volta' ? 'block' : 'none';
+    };
+  });
+  $('blocoVolta').style.display = 'block';
+  $('voltaDiferente').onchange = function () {
+    $('camposVolta').style.display = this.checked ? 'block' : 'none';
+    if (!this.checked) { limparPonto('busca_volta'); limparPonto('destino_final'); }
+    desenharAlvos();
+  };
+  function atualizarDica() {
+    $('dicaHorario').textContent = st.servico === 'taxi_dog'
+      ? 'TaxiDog: buscas de segunda a sexta, das 8h às 17h, e sábado, das 8h às 12h.'
+      : st.servico === 'particular' ? 'Transporte particular: todos os dias. Noite e madrugada são horários especiais, sob agendamento.' : '';
+  }
+
+  // ---------- mapa
+  var mapa = L.map('mapa', { scrollWheelZoom: false }).setView([-22.4188, -42.9692], 13);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
+  var marcadores = {};
+  function icone(p) {
+    return L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14],
+      html: '<div class="marcador" style="background:' + CORES[p] + '">' + LETRAS[p] + '</div>' });
+  }
+  function colocarPonto(papel, ponto, centralizar) {
+    st.pontos[papel] = ponto;
+    if (marcadores[papel]) marcadores[papel].setLatLng([ponto.lat, ponto.lon]);
+    else {
+      marcadores[papel] = L.marker([ponto.lat, ponto.lon], { draggable: true, icon: icone(papel) }).addTo(mapa);
+      marcadores[papel].on('dragend', function (ev) {
+        var ll = ev.target.getLatLng(); st.pontos[papel].lat = ll.lat; st.pontos[papel].lon = ll.lng;
+        st.pontos[papel].ajustado = true; mostrarOk(papel); st.ativo = papel; desenharAlvos();
+      });
+    }
+    mostrarOk(papel);
+    if (centralizar) enquadrar();
+    desenharAlvos();
+  }
+  function limparPonto(p) {
+    delete st.pontos[p];
+    if (marcadores[p]) { mapa.removeLayer(marcadores[p]); delete marcadores[p]; }
+    var inp = $('e_' + p); if (inp) { inp.value = ''; inp.parentNode.querySelector('.ok').textContent = ''; }
+  }
+  function enquadrar() {
+    var pts = Object.keys(st.pontos).map(function (k) { return [st.pontos[k].lat, st.pontos[k].lon]; });
+    if (pts.length === 1) mapa.setView(pts[0], 16); else if (pts.length > 1) mapa.fitBounds(pts, { padding: [30, 30] });
+  }
+  mapa.on('click', function (ev) {
+    var p = st.ativo, atual = st.pontos[p];
+    colocarPonto(p, { lat: ev.latlng.lat, lon: ev.latlng.lng, nome: atual ? atual.nome : 'Ponto marcado no mapa', bairro: atual ? atual.bairro : '', ajustado: true });
+    if (!$('e_' + p).value) $('e_' + p).value = 'Ponto marcado no mapa';
+  });
+  function desenharAlvos() {
+    var papeis = ['busca', 'destino'].concat($('voltaDiferente').checked && st.tipo === 'ida_volta' ? ['busca_volta', 'destino_final'] : []);
+    if (papeis.indexOf(st.ativo) < 0) st.ativo = 'busca';
+    $('alvo').innerHTML = 'Ajustando: ' + papeis.map(function (p) {
+      return '<button class="pilula' + (p === st.ativo ? ' sel' : '') + '" data-p="' + p + '">' + LETRAS[p] + ' · ' + NOMES[p] + '</button>';
+    }).join('');
+    $('alvo').querySelectorAll('button').forEach(function (b) {
+      b.onclick = function () { st.ativo = b.dataset.p; desenharAlvos(); var pt = st.pontos[st.ativo]; if (pt) mapa.setView([pt.lat, pt.lon], 16); };
+    });
+  }
+  function mostrarOk(p) {
+    var pt = st.pontos[p], el = $('e_' + p).parentNode.querySelector('.ok');
+    el.textContent = pt ? '✓ ' + LETRAS[p] + ' marcado no mapa' + (pt.ajustado ? ' (ajustado)' : '') : '';
+  }
+  desenharAlvos();
+
+  // ---------- busca de endereço: lugares da lista + OpenStreetMap
+  var timers = {};
+  document.querySelectorAll('.end input').forEach(function (inp) {
+    var papel = inp.dataset.papel, box = inp.parentNode.querySelector('.sug');
+    inp.addEventListener('focus', function () { st.ativo = papel; desenharAlvos(); });
+    inp.addEventListener('input', function () {
+      var q = inp.value.trim();
+      clearTimeout(timers[papel]);
+      if (q.length < 3) { box.style.display = 'none'; return; }
+      var lugares = sugerirLugares(q, papel);
+      mostrarSug(box, lugares, [], papel, inp);
+      timers[papel] = setTimeout(function () {
+        buscarOSM(q).then(function (res) { if (inp.value.trim() === q) mostrarSug(box, lugares, res, papel, inp); });
+      }, 700);
+    });
+    inp.addEventListener('blur', function () { setTimeout(function () { box.style.display = 'none'; }, 250); });
+  });
+  function sugerirLugares(q, papel) {
+    var nq = norm(q), cat = null;
+    if (papel === 'destino') cat = st.destino_tipo === 'banho_tosa' ? 'banho_tosa' : st.destino_tipo === 'hospedagem' ? 'creche_hotel' : st.destino_tipo === 'clinica' ? 'clinica_vet' : null;
+    return (window.DESTINOS || []).filter(function (d) {
+      return (norm(d.n).indexOf(nq) >= 0 || norm(d.b).indexOf(nq) >= 0) && (!cat || d.c.indexOf(cat) >= 0);
+    }).slice(0, 6);
+  }
+  function buscarOSM(q) {
+    var url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=br&bounded=1' +
+      '&viewbox=-43.08,-22.30,-42.80,-22.52&q=' + encodeURIComponent(q + ', Teresópolis');
+    return fetch(url, { headers: { 'Accept-Language': 'pt-BR' } }).then(function (r) { return r.json(); }).catch(function () { return []; });
+  }
+  function mostrarSug(box, lugares, osm, papel, inp) {
+    var html = lugares.map(function (d, i) {
+      return '<div data-l="' + i + '">📍 ' + esc(d.n) + '<small>' + esc((d.e ? d.e + ' · ' : '') + d.b) + '</small></div>';
+    }).join('') + osm.map(function (o, i) {
+      var a = o.address || {}, rua = [a.road, a.house_number].filter(Boolean).join(', ');
+      var bairro = a.suburb || a.neighbourhood || a.city_district || a.quarter || '';
+      return '<div data-o="' + i + '">🗺️ ' + esc(rua || o.name || o.display_name.split(',')[0]) + '<small>' + esc(bairro || o.display_name.split(',').slice(1, 3).join(',')) + '</small></div>';
+    }).join('');
+    if (!html) { box.style.display = 'none'; return; }
+    box.innerHTML = html + '<div style="font-size:.78rem;color:#666;cursor:default">Não achou? Escolha o mais perto e ajuste o ponto no mapa.</div>';
+    box.style.display = 'block';
+    box.querySelectorAll('[data-l]').forEach(function (el) {
+      el.onmousedown = function () { var d = lugares[+el.dataset.l]; inp.value = d.n;
+        colocarPonto(papel, { lat: d.lat, lon: d.lon, nome: d.n + (d.e ? ' (' + d.e + ')' : ''), bairro: d.b, lugar_id: d.id }, true); box.style.display = 'none'; };
+    });
+    box.querySelectorAll('[data-o]').forEach(function (el) {
+      el.onmousedown = function () { var o = osm[+el.dataset.o], a = o.address || {};
+        var nome = inp.value.trim().length > 6 ? inp.value.trim() : o.display_name.split(',').slice(0, 2).join(',');
+        colocarPonto(papel, { lat: +o.lat, lon: +o.lon, nome: nome, bairro: a.suburb || a.neighbourhood || a.city_district || '' }, true);
+        box.style.display = 'none'; };
+    });
+  }
+
+  // ---------- pets
+  var pets = [{ nome: '', especie: 'cao', peso: '' }];
+  function desenharPets() {
+    $('pets').innerHTML = pets.map(function (p, i) {
+      return '<div class="pet"><div class="linha"><div><label>Nome do pet ' + (pets.length > 1 ? i + 1 : '') + '</label><input data-i="' + i + '" data-c="nome" value="' + esc(p.nome) + '"></div>' +
+        '<div><label>Peso aprox. (kg)</label><input data-i="' + i + '" data-c="peso" inputmode="decimal" value="' + esc(p.peso) + '"></div></div>' +
+        '<div class="pilulas" style="margin:8px 0 0">' + [['cao', 'Cão'], ['gato', 'Gato']].map(function (e) {
+          return '<button class="pilula' + (p.especie === e[0] ? ' sel' : '') + '" data-i="' + i + '" data-e="' + e[0] + '">' + e[1] + '</button>'; }).join('') +
+        (pets.length > 1 ? '<button class="mini" data-rm="' + i + '">remover</button>' : '') + '</div></div>';
+    }).join('');
+    $('pets').querySelectorAll('input').forEach(function (inp) { inp.oninput = function () { pets[+inp.dataset.i][inp.dataset.c] = inp.value; }; });
+    $('pets').querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { pets[+b.dataset.i].especie = b.dataset.e; desenharPets(); }; });
+    $('pets').querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { pets.splice(+b.dataset.rm, 1); desenharPets(); }; });
+  }
+  $('addPet').onclick = function () { if (pets.length < 6) { pets.push({ nome: '', especie: 'cao', peso: '' }); desenharPets(); } };
+  desenharPets();
+
+  // ---------- montar e validar
+  function montarPedido() {
+    var erros = [];
+    if (!st.servico) erros.push('Escolha TaxiDog ou transporte particular.');
+    if (!$('data').value) erros.push('Escolha o dia.');
+    if (!$('hora').value) erros.push('Escolha o horário da busca.');
+    if (!st.pontos.busca) erros.push('Escolha o endereço de busca.');
+    if (!st.pontos.destino) erros.push('Escolha o destino.');
+    pets.forEach(function (p, i) { if (!(parseFloat(String(p.peso).replace(',', '.')) > 0)) erros.push('Informe o peso aproximado do pet ' + (i + 1) + '.'); });
+    if ($('nome').value.trim().length < 2) erros.push('Informe seu nome.');
+    var w = $('whats').value.replace(/\D/g, '');
+    if (w.length < 10 || w.length > 13) erros.push('Informe seu WhatsApp com DDD.');
+    if (!$('lgpd').checked) erros.push('Marque a autorização de uso dos dados.');
+    var volta = $('voltaDiferente').checked && st.tipo === 'ida_volta';
+    return { erros: erros, pedido: {
+      servico: st.servico, tipo: st.tipo, data_busca_ida: $('data').value, hora_busca_ida: $('hora').value, destino_tipo: st.destino_tipo,
+      caes: pets.map(function (p) { return { nome: p.nome.trim(), especie: p.especie, peso_kg: parseFloat(String(p.peso).replace(',', '.')) || 0 }; }),
+      enderecos: { busca: st.pontos.busca, destino: st.pontos.destino,
+        busca_volta: volta ? st.pontos.busca_volta || null : null, destino_final: volta ? st.pontos.destino_final || null : null },
+      contato: { nome: $('nome').value.trim(), whatsapp: w, origem: $('origem').value, consentimento: $('lgpd').checked },
+      obs: $('obs').value.trim()
+    } };
+  }
+
+  $('btnPreco').onclick = function () {
+    var m = montarPedido();
+    $('erro').innerHTML = m.erros.map(esc).join('<br>');
+    if (m.erros.length) return;
+    var btn = this; btn.disabled = true; btn.textContent = 'Calculando…';
+    (DEMO ? cotarDemo(m.pedido) : api({ acao: 'cotar', pedido: m.pedido }))
+      .then(function (r) { mostrarResultado(r, m.pedido); })
+      .catch(function () { $('erro').textContent = 'Não consegui calcular agora. Tente de novo ou chame no WhatsApp.'; })
+      .then(function () { btn.disabled = false; btn.textContent = 'Ver o valor'; });
+  };
+
+  function api(corpo) {
+    return fetch(CFG.API_URL, { method: 'POST', body: JSON.stringify(corpo) }).then(function (r) { return r.json(); });
+  }
+
+  // ---------- modo demonstração (distância em linha reta x 1,35; sem gravar nada)
+  function cotarDemo(p) {
+    return new Promise(function (ok) {
+      var pts = { base: { lat: -22.4188768, lon: -42.9692328 } };
+      Object.keys(p.enderecos).forEach(function (k) { if (p.enderecos[k]) pts[k] = p.enderecos[k]; });
+      var km = function (a, b) { var A = pts[a], B = pts[b], dy = (B.lat - A.lat) * 111.2, dx = (B.lon - A.lon) * 111.2 * Math.cos(A.lat * Math.PI / 180); return 1.35 * Math.sqrt(dx * dx + dy * dy); };
+      var dentro = function (k) { return typeof dentroDo1oDistrito === 'function' ? dentroDo1oDistrito(pts[k].lat, pts[k].lon) : true; };
+      var r = cotarPedido(p, CONFIG_PADRAO, km, dentro);
+      r.ok = true; r.id = 'DEMO'; r.km = r.km_cobrado;
+      r.pode_enviar = ['aguardando_aceite', 'pendente_disponibilidade', 'orcamento_manual'].indexOf(r.status) >= 0;
+      ok(r);
+    });
+  }
+
+  // ---------- resultado e envio
+  function reais(v) { return 'R$ ' + Number(v).toFixed(0); }
+  function mostrarResultado(r, pedido) {
+    var box = $('resultado'); box.style.display = 'block';
+    if (!r.ok) { box.innerHTML = '<p class="erro">' + esc(r.erro || 'Erro') + '</p>'; return; }
+    var nomeServ = (r.servico_cotado || pedido.servico) === 'particular' ? 'Transporte particular' : 'TaxiDog';
+    var html = '<h2>Seu pedido</h2>';
+    if (r.status === 'aguardando_aceite' || r.status === 'pendente_disponibilidade') {
+      html += '<div>' + nomeServ + ' · ' + (pedido.tipo === 'so_ida' ? 'só ida' : 'ida e volta') + '</div>' +
+        '<div class="preco">' + reais(r.preco) + '</div><p class="dica">Valor estimado, sujeito a confirmação.' +
+        (r.km ? ' Trajeto de ~' + String(r.km).replace('.', ',') + ' km.' : '') + '</p>' +
+        (r.status === 'pendente_disponibilidade' ? '<p>⏰ Horário especial: eu confirmo a disponibilidade pelo WhatsApp.</p>' : '') +
+        (r.motivo ? '<p class="dica">' + esc(r.motivo) + '</p>' : '');
+    } else if (r.status === 'orcamento_manual') {
+      html += '<p>📝 ' + esc(r.motivo || 'Esse trajeto precisa de um orçamento à parte.') + '</p><p>Envie o pedido que eu te passo o valor pelo WhatsApp.</p>';
+    } else if (r.status === 'fora_do_horario_taxi_dog') {
+      html += '<p>⏰ ' + esc(r.motivo) + '</p><p>Escolha outro dia ou horário e toque em "Ver o valor" de novo.</p>';
+    } else if (r.status === 'exige_tutor') {
+      html += '<p>' + esc(r.motivo) + '</p><button class="botao" id="btnParticular">Mudar para transporte particular (você vai junto)</button>';
+    }
+    if (r.pode_enviar) html += '<p></p><button class="botao verde" id="btnEnviar">Enviar pedido pelo WhatsApp</button><p class="dica">Você confirma tudo comigo pelo WhatsApp antes do atendimento.</p>';
+    box.innerHTML = html;
+    box.scrollIntoView({ behavior: 'smooth' });
+    if ($('btnParticular')) $('btnParticular').onclick = function () { escolherServico('particular'); escolherDestinoTipo(pedido.destino_tipo === 'clinica' || pedido.destino_tipo === 'outro' ? pedido.destino_tipo : 'clinica'); $('btnPreco').click(); };
+    if ($('btnEnviar')) $('btnEnviar').onclick = function () { enviar(r, pedido, this); };
+  }
+
+  function enviar(r, pedido, btn) {
+    btn.disabled = true; btn.textContent = 'Abrindo o WhatsApp…';
+    guardarUltimo(pedido);
+    var abrir = function (numero, msg) {
+      numero = String(numero || CFG.WHATSAPP || '').replace(/\D/g, '');
+      if (!numero) { alert('WhatsApp da Petway ainda não configurado.\n\nMensagem:\n' + msg); btn.disabled = false; btn.textContent = 'Enviar pedido pelo WhatsApp'; return; }
+      location.href = 'https://wa.me/' + numero + '?text=' + encodeURIComponent(msg);
+    };
+    if (DEMO) return abrir(CFG.WHATSAPP, mensagemLocal(r, pedido));
+    api({ acao: 'enviar', id: r.id, t: r.t }).then(function (x) {
+      abrir(x.whatsapp || CFG.WHATSAPP, x.ok ? x.mensagem : mensagemLocal(r, pedido));
+    }).catch(function () { abrir(CFG.WHATSAPP, mensagemLocal(r, pedido)); });
+  }
+  function mensagemLocal(r, p) {
+    var d = p.data_busca_ida.split('-');
+    return 'Olá, Petway! Quero fazer este pedido' + (r.id && r.id !== 'DEMO' ? ' (' + r.id + ')' : '') + ':\n' +
+      '• ' + ((r.servico_cotado || p.servico) === 'particular' ? 'Transporte particular' : 'TaxiDog') + ', ' + (p.tipo === 'so_ida' ? 'só ida' : 'ida e volta') + '\n' +
+      '• ' + d[2] + '/' + d[1] + ' às ' + p.hora_busca_ida + '\n• Busca: ' + p.enderecos.busca.nome + '\n• Destino: ' + p.enderecos.destino.nome + '\n' +
+      '• Pet(s): ' + p.caes.map(function (c) { return (c.nome || 'pet') + ' (' + c.peso_kg + ' kg)'; }).join(', ') + '\n' +
+      '• ' + (r.preco ? 'Valor estimado: R$ ' + r.preco + ' (sujeito a confirmação)' : 'Valor: a confirmar') + '\nNome: ' + p.contato.nome;
+  }
+
+  // ---------- repetir último pedido (fica só neste celular)
+  function guardarUltimo(p) {
+    try { localStorage.setItem('petway_ultimo', JSON.stringify({ servico: p.servico, tipo: p.tipo, destino_tipo: p.destino_tipo, enderecos: p.enderecos,
+      caes: p.caes, nome: p.contato.nome, whatsapp: p.contato.whatsapp, origem: p.contato.origem, hora: p.hora_busca_ida, volta: !!(p.enderecos.busca_volta || p.enderecos.destino_final) })); } catch (e) {}
+  }
+  var ult = null;
+  try { ult = JSON.parse(localStorage.getItem('petway_ultimo') || 'null'); } catch (e) {}
+  if (ult) $('repetir').style.display = 'block';
+  $('btnRepetir').onclick = function () {
+    escolherServico(ult.servico); escolherDestinoTipo(ult.destino_tipo);
+    document.querySelector('#tipo [data-v="' + ult.tipo + '"]').click();
+    if (ult.volta) { $('voltaDiferente').checked = true; $('voltaDiferente').onchange(); }
+    Object.keys(ult.enderecos).forEach(function (k) { var pt = ult.enderecos[k]; if (pt) { $('e_' + k).value = pt.nome; colocarPonto(k, pt, false); } });
+    enquadrar();
+    pets = ult.caes.map(function (c) { return { nome: c.nome, especie: c.especie || 'cao', peso: String(c.peso_kg) }; }); desenharPets();
+    $('nome').value = ult.nome || ''; $('whats').value = ult.whatsapp || ''; $('origem').value = ult.origem || ''; $('hora').value = ult.hora || '';
+    $('repetir').innerHTML = '✅ Pedido anterior carregado. Escolha o dia e confira o horário.';
+    $('data').focus();
+  };
+})();
+</script>
+</body>
+</html>
